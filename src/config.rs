@@ -204,6 +204,7 @@ impl Default for ForwardedPaymentTrackingMode {
 /// | `storage_dir_path`                     | /tmp/ldk_node/                       |
 /// | `network`                              | Bitcoin                              |
 /// | `listening_addresses`                  | None                                 |
+/// | `accept_inbound_channels`              | true                                 |
 /// | `announcement_addresses`               | None                                 |
 /// | `node_alias`                           | None                                 |
 /// | `trusted_peers_0conf`                  | []                                   |
@@ -233,6 +234,8 @@ pub struct Config {
 	/// `listening_addresses` are set. When both are set, we also accept payment forwards over
 	/// unannounced channels.
 	pub listening_addresses: Option<Vec<SocketAddress>>,
+	/// Whether to allow peers to open channels to us, including on connections we initiated.
+	pub accept_inbound_channels: bool,
 	/// The addresses which the node will announce to the gossip network that it accepts connections on.
 	///
 	/// **Note**: If unset, the [`listening_addresses`] will be used as the list of addresses to announce.
@@ -305,6 +308,7 @@ impl Default for Config {
 			storage_dir_path: DEFAULT_STORAGE_DIR_PATH.to_string(),
 			network: DEFAULT_NETWORK,
 			listening_addresses: None,
+			accept_inbound_channels: true,
 			announcement_addresses: None,
 			trusted_peers_0conf: Vec::new(),
 			probing_liquidity_limit_multiplier: DEFAULT_PROBING_LIQUIDITY_LIMIT_MULTIPLIER,
@@ -512,6 +516,7 @@ pub(crate) fn default_user_config(config: &Config) -> UserConfig {
 	// some of the values set here, e.g. the ChannelHandshakeConfig, meaning these default values
 	// will mostly be relevant for inbound channels.
 	let mut user_config = UserConfig::default();
+	user_config.accept_inbound_channels = config.accept_inbound_channels;
 	user_config.channel_handshake_limits.force_announced_channel_preference = false;
 	user_config.channel_handshake_config.negotiate_scid_privacy = true;
 	user_config.channel_handshake_config.negotiate_anchor_zero_fee_commitments =
@@ -915,6 +920,16 @@ mod tests {
 			addresses.push(socket_address);
 		}
 		assert!(may_announce_channel(&node_config).is_ok());
+	}
+
+	#[test]
+	fn inbound_channel_policy_is_independent_of_listening() {
+		let mut config = Config::default();
+		assert!(default_user_config(&config).accept_inbound_channels);
+		config.accept_inbound_channels = false;
+		assert!(!default_user_config(&config).accept_inbound_channels);
+		config.listening_addresses = Some(vec![SocketAddress::from_str("127.0.0.1:9735").unwrap()]);
+		assert!(!default_user_config(&config).accept_inbound_channels);
 	}
 
 	#[test]
